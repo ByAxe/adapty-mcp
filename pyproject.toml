@@ -1,12 +1,15 @@
 [project]
 name = "adapty-mcp"
-version = "1.0.0"
-description = "MCP server for Adapty subscription management — paywalls, profiles, access levels"
+version = "2.0.0"
+description = "MCP server for Adapty — paywalls, profiles, access levels, analytics"
 requires-python = ">=3.11"
 dependencies = [
     "mcp[cli]>=1.0.0",
     "httpx>=0.27.0",
 ]
+
+[project.optional-dependencies]
+test = ["pytest>=8.0", "pytest-asyncio>=0.24"]
 
 [project.scripts]
 adapty-mcp = "adapty_mcp.server:main"
@@ -17,3 +20,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/adapty_mcp"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
