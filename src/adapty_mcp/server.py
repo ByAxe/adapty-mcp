@@ -301,6 +301,286 @@ async def revoke_access_level(
         return f"Error: {e}"
 
 
+# ── Transaction Tools ─────────────────────────────────────────
+
+
+@mcp.tool()
+async def set_transaction(
+    store_product_id: str,
+    price_value: float,
+    price_currency: str,
+    price_country: str,
+    profile_id: str = "",
+    customer_user_id: str = "",
+    purchase_type: str = "subscription",
+    store: str = "app_store",
+    environment: str = "Sandbox",
+    purchased_at: str = "",
+    store_transaction_id: str = "",
+    store_original_transaction_id: str = "",
+    originally_purchased_at: str = "",
+    expires_at: str = "",
+    renew_status: bool = True,
+) -> str:
+    """Record a transaction for a user, granting the associated access level.
+
+    Use this to simulate purchases for testing. For subscriptions, provide
+    originally_purchased_at, expires_at, and renew_status.
+
+    Args:
+        store_product_id: Product ID from your app store (e.g. "com.app.monthly").
+        price_value: Price amount (e.g. 9.99).
+        price_currency: Currency code (e.g. "USD").
+        price_country: Country code (e.g. "US").
+        profile_id: Adapty profile UUID.
+        customer_user_id: Your app's user ID.
+        purchase_type: "subscription" or "one_time_purchase".
+        store: "app_store", "play_store", or "stripe".
+        environment: "Production" or "Sandbox".
+        purchased_at: ISO 8601 datetime (default: now).
+        store_transaction_id: Transaction ID from store (auto-generated if empty).
+        store_original_transaction_id: Original transaction ID (auto-generated if empty).
+        originally_purchased_at: ISO 8601 datetime of first purchase (subscriptions).
+        expires_at: ISO 8601 datetime when subscription expires.
+        renew_status: Whether subscription will auto-renew.
+    """
+    import uuid
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc).isoformat()
+    txn_id = store_transaction_id or str(uuid.uuid4())
+
+    try:
+        result = await _get_client().set_transaction(
+            profile_id=profile_id or None,
+            customer_user_id=customer_user_id or None,
+            purchase_type=purchase_type,
+            store=store,
+            store_product_id=store_product_id,
+            store_transaction_id=txn_id,
+            store_original_transaction_id=store_original_transaction_id or txn_id,
+            price_country=price_country,
+            price_currency=price_currency,
+            price_value=price_value,
+            purchased_at=purchased_at or now,
+            environment=environment,
+            originally_purchased_at=originally_purchased_at or (purchased_at or now),
+            expires_at=expires_at or None,
+            renew_status=renew_status if purchase_type == "subscription" else None,
+        )
+        return _fmt(result)
+    except (AdaptyError, ValueError) as e:
+        return f"Error: {e}"
+
+
+# ── Analytics Tools ───────────────────────────────────────────
+
+
+@mcp.tool()
+async def get_analytics(
+    chart_id: str,
+    date_from: str,
+    date_to: str,
+    period_unit: str = "month",
+) -> str:
+    """Retrieve analytics metrics over a date range.
+
+    Available chart_id values:
+      revenue, mrr, arr, arppu, arpu, installs,
+      subscriptions_active, subscriptions_new,
+      subscriptions_renewal_cancelled, subscriptions_expired,
+      trials_active, trials_new, trials_renewal_cancelled, trials_expired,
+      grace_period, billing_issue, refund_events, refund_money,
+      non_subscriptions
+
+    Args:
+        chart_id: The metric to retrieve (see list above).
+        date_from: Start date (YYYY-MM-DD).
+        date_to: End date (YYYY-MM-DD).
+        period_unit: Granularity — "day", "week", "month", "quarter", or "year".
+    """
+    try:
+        result = await _get_client().get_analytics(
+            chart_id=chart_id,
+            date_from=date_from,
+            date_to=date_to,
+            period_unit=period_unit,
+        )
+        return _fmt(result)
+    except AdaptyError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+async def get_cohort(
+    date_from: str,
+    date_to: str,
+    period_unit: str = "month",
+    value_field: str = "revenue",
+) -> str:
+    """Retrieve cohort analysis data.
+
+    Shows how user cohorts (grouped by install date) behave over time
+    in terms of revenue, subscriptions, or other metrics.
+
+    Args:
+        date_from: Start date (YYYY-MM-DD).
+        date_to: End date (YYYY-MM-DD).
+        period_unit: Granularity — "day", "week", "month", "quarter", or "year".
+        value_field: Metric — "revenue", "arppu", "arpu", "arpas", "subscribers", "subscriptions".
+    """
+    try:
+        result = await _get_client().get_cohort(
+            date_from=date_from,
+            date_to=date_to,
+            period_unit=period_unit,
+            value_field=value_field,
+        )
+        return _fmt(result)
+    except AdaptyError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+async def get_conversion(
+    date_from: str,
+    date_to: str,
+    from_period: int = 0,
+    to_period: int = 1,
+    period_unit: str = "month",
+) -> str:
+    """Retrieve conversion rate data between subscription stages.
+
+    Period values (integers):
+      0 = trial, 1 = first paid period, 2 = second renewal, etc.
+    Common queries:
+      from_period=0, to_period=1 → trial-to-paid conversion
+      from_period=1, to_period=2 → paid-to-renewal conversion
+
+    Args:
+        date_from: Start date (YYYY-MM-DD).
+        date_to: End date (YYYY-MM-DD).
+        from_period: Source stage (0=trial, 1=paid, 2=2nd renewal, ...).
+        to_period: Target stage (must be > from_period).
+        period_unit: Granularity — "day", "week", "month", "quarter", or "year".
+    """
+    try:
+        result = await _get_client().get_conversion(
+            date_from=date_from,
+            date_to=date_to,
+            from_period=from_period,
+            to_period=to_period,
+            period_unit=period_unit,
+        )
+        return _fmt(result)
+    except AdaptyError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+async def get_funnel(
+    date_from: str,
+    date_to: str,
+    period_unit: str = "month",
+) -> str:
+    """Retrieve funnel data showing user progression through subscription stages.
+
+    Shows Install → Paywall → Trial → Subscription with drop-off rates.
+
+    Args:
+        date_from: Start date (YYYY-MM-DD).
+        date_to: End date (YYYY-MM-DD).
+        period_unit: Granularity — "day", "week", "month", "quarter", or "year".
+    """
+    try:
+        result = await _get_client().get_funnel(
+            date_from=date_from,
+            date_to=date_to,
+            period_unit=period_unit,
+        )
+        return _fmt(result)
+    except AdaptyError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+async def get_ltv(
+    date_from: str,
+    date_to: str,
+    period_unit: str = "month",
+    period_type: str = "renewals",
+) -> str:
+    """Retrieve Lifetime Value (LTV) data.
+
+    Shows revenue, proceeds, and net revenue per user over time.
+
+    Args:
+        date_from: Start date (YYYY-MM-DD).
+        date_to: End date (YYYY-MM-DD).
+        period_unit: Granularity — "day", "week", "month", "quarter", or "year".
+        period_type: "renewals" or "days".
+    """
+    try:
+        result = await _get_client().get_ltv(
+            date_from=date_from,
+            date_to=date_to,
+            period_unit=period_unit,
+            period_type=period_type,
+        )
+        return _fmt(result)
+    except AdaptyError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+async def get_retention(
+    date_from: str,
+    date_to: str,
+    period_unit: str = "month",
+    use_trial: bool = False,
+) -> str:
+    """Retrieve retention data showing how users stay subscribed over time.
+
+    Args:
+        date_from: Start date (YYYY-MM-DD).
+        date_to: End date (YYYY-MM-DD).
+        period_unit: Granularity — "day", "week", "month", "quarter", or "year".
+        use_trial: Include trial periods in retention calculation.
+    """
+    try:
+        result = await _get_client().get_retention(
+            date_from=date_from,
+            date_to=date_to,
+            period_unit=period_unit,
+            use_trial=use_trial,
+        )
+        return _fmt(result)
+    except AdaptyError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+async def get_placements(
+    placement_type: str = "paywall",
+) -> str:
+    """Retrieve placement configuration showing which paywalls are assigned where.
+
+    Returns placement IDs, names, audiences, A/B tests, and associated paywalls.
+    This is the mapping between your app's hardcoded placement IDs and
+    the paywalls/audiences configured in the Adapty dashboard.
+
+    Args:
+        placement_type: "paywall" or "onboarding".
+    """
+    try:
+        result = await _get_client().get_placements(
+            placement_type=placement_type,
+        )
+        return _fmt(result)
+    except AdaptyError as e:
+        return f"Error: {e}"
+
+
 def main():
     mcp.run()
 
